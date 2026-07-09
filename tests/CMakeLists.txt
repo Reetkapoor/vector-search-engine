@@ -1,5 +1,6 @@
 add_executable(unit_tests
-    test_dummy.cpp
+    test_distance.cpp
+    test_vector_store.cpp
 )
 
 target_link_libraries(unit_tests

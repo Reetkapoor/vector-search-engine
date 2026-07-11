@@ -1,5 +1,6 @@
 #include <vector>
 #include <cstddef>
+#include <string>
 #include "record.h"
 #include "search_result.h"
 #include "metric.h"
@@ -11,6 +12,7 @@ class VectorStore {
         std::vector<Record> records_;
 
 public:
+    VectorStore();
     explicit VectorStore(size_t dimension);
     bool insert(int id, const std::vector<float>& embedding);
     bool erase(int id);
@@ -22,4 +24,7 @@ public:
         size_t k,
         Metric metric
     ) const;
+
+    bool save(const std::string& filename) const;
+    bool load(const std::string& filename);
 };

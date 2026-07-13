@@ -73,7 +73,7 @@ TEST(VectorStoreTest, SearchL2)
     db.insert(2, {1,1});
     db.insert(3, {5,5});
 
-    auto results = db.search({0,0}, 2, Metric::L2);
+    auto results = db.search({0,0}, 2);
 
     ASSERT_EQ(results.size(), 2);
 
@@ -89,7 +89,7 @@ TEST(VectorStoreTest, SearchCosine)
     db.insert(2, {1,1});
     db.insert(3, {0,1});
 
-    auto results = db.search({1,0}, 2, Metric::Cosine);
+    auto results = db.search({1,0}, 2);
 
     ASSERT_EQ(results.size(), 2);
 
@@ -103,7 +103,7 @@ TEST(VectorStoreTest, SearchWrongDimensionThrows)
     db.insert(1, {1,2,3});
 
     EXPECT_THROW(
-        db.search({1,2}, 1, Metric::L2),
+        db.search({1,2}, 1),
         std::invalid_argument
     );
 }

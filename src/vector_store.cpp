@@ -7,8 +7,9 @@
 #include "vector_store.h"
 #include "distance.h"
 
-VectorStore::VectorStore() : dimension_(0) {}
-VectorStore::VectorStore(size_t dimension) : dimension_(dimension) {}
+VectorStore::VectorStore() : dimension_(0), metric_(Metric::L2) {}
+VectorStore::VectorStore(size_t dimension, Metric metric) : dimension_(dimension), metric_(metric) {}
+
 
 bool VectorStore::insert(int id, const std::vector<float>& embedding) {
     if (embedding.size() != dimension_) 
@@ -18,36 +19,69 @@ bool VectorStore::insert(int id, const std::vector<float>& embedding) {
         return false; // ID already exists
     
     records_.push_back({id, embedding});
+    idToIndex_[id] = records_.size() - 1;
     return true;
 }
 
 bool VectorStore::erase(int id) {
-    for(auto it = records_.begin(); it != records_.end(); ++it) {
-        if (it->id == id) {
-            records_.erase(it);
-            return true;
-        }
+
+    auto it = idToIndex_.find(id);
+
+    if(it == idToIndex_.end())
+        return false;
+
+    size_t indexToRemove = it->second;
+    size_t lastIndex = records_.size() - 1;
+
+    // If we're not removing the last element,
+    // move the last element into its place.
+    if(indexToRemove != lastIndex)
+    {
+        records_[indexToRemove] = std::move(records_[lastIndex]);
+
+        // Update the moved record's index.
+        idToIndex_[records_[indexToRemove].id] = indexToRemove;
     }
-    return false;
+
+    records_.pop_back();
+
+    idToIndex_.erase(it);
+
+    return true;
 }
 
+
 const Record* VectorStore::findById(int id) const {
-    for(const auto& record : records_) {
-        if (record.id == id) {
-            return &record;
-        }
-    }
-    return nullptr;
+    auto it = idToIndex_.find(id);
+    if (it == idToIndex_.end())
+        return nullptr;
+
+    return &records_[it->second];
 }
 
 const std::vector<Record> VectorStore::getAll() const {
     return records_;
 }
 
+float VectorStore::computeDistance(
+    const std::vector<float>& a,
+    const std::vector<float>& b) const
+{
+    switch(metric_)
+    {
+        case Metric::L2:
+            return Distance::l2(a,b);
+
+        case Metric::Cosine:
+            return 1.0f - Distance::cosine(a,b);
+    }
+
+    throw std::runtime_error("Unknown metric.");
+}
+
 std::vector<SearchResult> VectorStore::search(
     const std::vector<float>& query,
-    size_t k,
-    Metric metric) const
+    size_t k) const
 {
     if (query.size() != dimension_)
     {
@@ -60,23 +94,12 @@ std::vector<SearchResult> VectorStore::search(
 
     for (const auto& record : records_)
     {
-        float score = 0.0f;
-
-        switch (metric)
-        {
-            case Metric::L2:
-                score = Distance::l2(query, record.embedding);
-                break;
-
-            case Metric::Cosine:
-                score = Distance::cosine(query, record.embedding);
-                break;
-        }
+        float score = computeDistance(query, record.embedding);
 
         results.push_back({record.id, score});
     }
 
-    if (metric == Metric::L2)
+    if (metric_ == Metric::L2)
     {
         std::sort(
             results.begin(),
@@ -160,6 +183,7 @@ bool VectorStore::load(const std::string& filename){
     if(dim == 0 || count > 100000000) return false;
 
     records_.clear();
+    idToIndex_.clear();
     dimension_ = dim;
 
     for (uint32_t i = 0; i < count; ++i)
@@ -176,6 +200,7 @@ bool VectorStore::load(const std::string& filename){
         if(!in) return false;
 
         records_.push_back(std::move(record));
+        idToIndex_[record.id] = records_.size() - 1;
     }
 
     return in.good();

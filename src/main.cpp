@@ -14,18 +14,18 @@ int main(){
     vector<float> query = {1.0f, 2.0f, 2.5f};
 
     cout<< "L2 Search Results: " << endl;
-    auto results_l2 = db.search(query, 2, Metric::L2);
+    auto results_l2 = db.search(query, 2);
 
     for(const auto& result : results_l2){
         cout << "ID: " << result.id << ", Score: " << result.score << endl;
     }
 
     cout<< "Cosine Search Results: " << endl;
-    auto results_cosine = db.search(query, 2, Metric::Cosine);
+    auto results_cosine = db.search(query, 2);
 
     for(const auto& result : results_cosine){
         cout << "ID: " << result.id << ", Score: " << result.score << endl;
     }
-    
+
     return 0;
 }

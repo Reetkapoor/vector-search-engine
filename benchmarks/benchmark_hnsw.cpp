@@ -49,8 +49,8 @@ double computeRecall(
 
 int main()
 {
-    constexpr size_t dimension = 768;
-    constexpr size_t numVectors = 1000;
+    constexpr size_t dimension = 128;
+    constexpr size_t numVectors = 100000;
     constexpr size_t numQueries = 100;
     constexpr size_t k = 10;
 

@@ -1,6 +1,9 @@
 # Build directory
 /build/
 
+#googletest clone
+/external/
+
 # CMake generated files
 CMakeCache.txt
 CMakeFiles/

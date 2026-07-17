@@ -11,7 +11,7 @@ class NSWGraph{
         float distanceToQuery(int id, const std::vector<float>& query) const;
         int entryPoint = -1;
         int M;
-        int ef;
+        int efConstruction; 
         void trimNeighbors(int id);
         std::vector<int> selectNeighbors(
             int centerNode,
@@ -22,10 +22,10 @@ class NSWGraph{
         
         public:
         NSWGraph(VectorStore& store,
-         int maxNeighbors = 8,
-         int efConstruction = 100);
+         int maxNeighbors = 16,
+         int efConstruction = 200);
         size_t neighborCount(int id) const;
         const std::vector<int>& getNeighbors(int id) const;
         void insert(int id);
-        std::vector<int> search(const std::vector<float>& query, int k);
+        std::vector<int> search(const std::vector<float>& query, int k, int efSearch = 100);
 };

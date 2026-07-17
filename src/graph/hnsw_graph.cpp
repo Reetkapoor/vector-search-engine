@@ -1,9 +1,11 @@
+//hnsw_graph.cpp
 #include <algorithm>
 #include "../../include/graph/hnsw_graph.h"
 
-HNSWGraph::HNSWGraph(VectorStore &store, int M)
+HNSWGraph::HNSWGraph(VectorStore &store, int M, int efConstruction)
     : store(store),
       M(M),
+      efConstruction(efConstruction),
       rng(std::random_device{}()),
       dist(0.0f, 1.0f)
 {
@@ -13,6 +15,11 @@ HNSWGraph::HNSWGraph(VectorStore &store, int M)
 int HNSWGraph::randomLevel()
 {
     float u = dist(rng);
+
+    // Guard against the (rare) case where the RNG returns exactly 0.0,
+    // which would make -log(u) infinite and the cast to int UB.
+    while (u <= 0.0f)
+        u = dist(rng);
 
     return static_cast<int>(-std::log(u) * mL);
 }
@@ -75,10 +82,14 @@ std::vector<int> HNSWGraph::searchLayer(const std::vector<float> &query, int ent
         auto [currentDist, currentNode] = candidates.top();
         candidates.pop();
 
-        if (result.size()>= ef && currentDist > result.top().first)
+        if (result.size()>= (size_t)ef && currentDist > result.top().first)
             break;
 
-        for (int neighbor : layers[layer][currentNode])
+        // .at() instead of operator[] — a missing (layer, node) entry now throws
+        // loudly instead of silently creating an empty adjacency list. This is
+        // exactly the class of bug that caused the earlier upper-layer breakage,
+        // so keeping this defensive is worth the tiny lookup cost.
+        for (int neighbor : layers[layer].at(currentNode))
         {
             if (visited.count(neighbor))
                 continue;
@@ -87,12 +98,12 @@ std::vector<int> HNSWGraph::searchLayer(const std::vector<float> &query, int ent
 
             float dist = distanceToQuery(neighbor, query);
 
-            if (result.size() < ef || dist < result.top().first)
+            if (result.size() < (size_t)ef || dist < result.top().first)
             {
                 candidates.push({dist, neighbor});
                 result.push({dist, neighbor});
 
-                if (result.size() > ef)
+                if (result.size() > (size_t)ef)
                 {
                     result.pop();
                 }
@@ -125,7 +136,7 @@ int HNSWGraph::greedySearch(
         int best = current;
         float bestDist = currentDist;
 
-        for (int neighbor : layers[layer][current])
+        for (int neighbor : layers[layer].at(current))
         {
             float dist = distanceToQuery(neighbor, query);
 
@@ -177,11 +188,27 @@ void HNSWGraph::insert(int nodeId)
     {
         current = greedySearch(query, current, l);
     }
+
+    // If this node's level exceeds the old maxLevel, the layers between
+// `level` and (old) `maxLevel` are brand new — this node is the only
+// occupant there (maxLevel tracks the highest level reached so far,
+// so nothing else can exist above it yet). No search possible/needed;
+// just register empty adjacency lists.
+for (int l = level; l > maxLevel; l--)
+{
+    layers[l][nodeId] = {};
+}
+// From here down, `current` is guaranteed to be a node that actually
+// participates in layer min(level, maxLevel) and below, so searchLayer
+// has a valid entry point to start from.
     for (int l = std::min(level, maxLevel); l >= 0; l--)
     {
         layers[l][nodeId] = {};
+
+        // FIX: was `searchLayer(query, current, l, M)` — construction-time
+        // candidate width must be efConstruction, not the neighbor-count cap M.
         std::vector<int> candidates =
-            searchLayer(query, current, l, M);
+            searchLayer(query, current, l, efConstruction);
 
         std::vector<int> neighbors =
             selectNeighborsHeuristic(nodeId, candidates);
@@ -208,27 +235,28 @@ void HNSWGraph::trimNeighbors(int nodeId, int layer)
 {
     auto& neighbors = layers[layer][nodeId];
 
-    if (neighbors.size() <= M)
+    if (neighbors.size() <= (size_t)M)
         return;
 
     const Record* center = store.findById(nodeId);
     if (!center)
-    throw std::runtime_error("Center node not found.");
+        throw std::runtime_error("Center node not found.");
+
+    // FIX: precompute each candidate's distance-to-center ONCE instead of
+    // recomputing it inside the sort comparator on every comparison
+    // (O(n log n) recomputations -> O(n)). At dim=768 this was the dominant
+    // cost during construction.
+    std::unordered_map<int, float> distCache;
+    distCache.reserve(neighbors.size());
+    for (int n : neighbors)
+        distCache[n] = store.computeDistance(center->embedding, store.findById(n)->embedding);
 
     std::sort(
         neighbors.begin(),
         neighbors.end(),
         [&](int a, int b)
         {
-            float da = store.computeDistance(
-                center->embedding,
-                store.findById(a)->embedding);
-
-            float db = store.computeDistance(
-                center->embedding,
-                store.findById(b)->embedding);
-
-            return da < db;
+            return distCache[a] < distCache[b];
         });
 
     neighbors.resize(M);
@@ -246,21 +274,19 @@ std::vector<int> HNSWGraph::selectNeighborsHeuristic(
     // Make a copy so we can sort it
     std::vector<int> sorted = candidates;
 
-    // Sort by distance to the center node
+    // FIX: cache distance-to-center for every candidate once, up front,
+    // instead of recomputing it twice per comparator call during sort.
+    std::unordered_map<int, float> distToCenterCache;
+    distToCenterCache.reserve(sorted.size());
+    for (int c : sorted)
+        distToCenterCache[c] = store.computeDistance(center->embedding, store.findById(c)->embedding);
+
     std::sort(
         sorted.begin(),
         sorted.end(),
         [&](int a, int b)
         {
-            float da = store.computeDistance(
-                center->embedding,
-                store.findById(a)->embedding);
-
-            float db = store.computeDistance(
-                center->embedding,
-                store.findById(b)->embedding);
-
-            return da < db;
+            return distToCenterCache[a] < distToCenterCache[b];
         });
 
     std::vector<int> selected;
@@ -269,16 +295,18 @@ std::vector<int> HNSWGraph::selectNeighborsHeuristic(
     {
         bool good = true;
 
-        float distToCenter =
-            store.computeDistance(
-                center->embedding,
-                store.findById(candidate)->embedding);
+        float distToCenter = distToCenterCache[candidate];
+        const std::vector<float>& candidateEmbedding = store.findById(candidate)->embedding;
 
         for (int chosen : selected)
         {
+            // This distance (candidate <-> chosen) is inherently pairwise and
+            // can't be precomputed the same way — it's genuinely O(selected)
+            // new pairs per candidate, which is correct/expected for the
+            // diversity heuristic. Left as-is.
             float distToChosen =
                 store.computeDistance(
-                    store.findById(candidate)->embedding,
+                    candidateEmbedding,
                     store.findById(chosen)->embedding);
 
             if (distToChosen < distToCenter)
@@ -292,7 +320,7 @@ std::vector<int> HNSWGraph::selectNeighborsHeuristic(
         {
             selected.push_back(candidate);
 
-            if (selected.size() >= M)
+            if (selected.size() >= (size_t)M)
                 break;
         }
     }
@@ -302,7 +330,8 @@ std::vector<int> HNSWGraph::selectNeighborsHeuristic(
 
 std::vector<int> HNSWGraph::search(
     const std::vector<float>& query,
-    int k)
+    int k,
+    int efSearch)
 {
     if (entryPoint == -1)
         return {};
@@ -315,11 +344,10 @@ std::vector<int> HNSWGraph::search(
         current = greedySearch(query, current, level);
     }
 
-    // Explore bottom layer
     std::vector<int> result =
-        searchLayer(query, current, 0, std::max(k, M));
+        searchLayer(query, current, 0, std::max(k, efSearch));
 
-    if (result.size() > k)
+    if ((int)result.size() > k)
     {
         result.resize(k);
     }

@@ -16,7 +16,8 @@ private:
 
     VectorStore& store;
 
-    int M;
+    int M;               // max neighbors per node per layer — controls memory/degree
+    int efConstruction;  // candidate list width used DURING insertion — controls build-time recall
 
     float mL;
 
@@ -26,7 +27,7 @@ private:
 
     int randomLevel();
 
-    // one adjacency grapf for each layer
+    // one adjacency graph for each layer
     std::vector<std::unordered_map<int, std::vector<int>>> layers;
 
     // highest layer for each node
@@ -44,6 +45,8 @@ private:
 
     float distanceToQuery(int nodeId, const std::vector<float>& query) const;
 
+    // ef here is the search-time candidate list width, passed in by the caller —
+    // NOT tied to M. Construction passes efConstruction; search() passes efSearch.
     std::vector<int> searchLayer(const std::vector<float>& query, int entryPoint, int layer, int ef);
 
     int greedySearch(const std::vector<float>& query, int entryNode, int layer);
@@ -56,13 +59,17 @@ private:
 
 public:
 
-    HNSWGraph(VectorStore& store, int M = 16);
+    // M: max connections per node per layer (memory/degree knob)
+    // efConstruction: candidate pool width while building the graph (recall-at-build-time knob)
+    HNSWGraph(VectorStore& store, int M = 16, int efConstruction = 200);
 
     void traverseFromTop(const std::vector<float>& query);
 
     void insert(int nodeId);
 
-    std::vector<int> search(const std::vector<float>& query, int k);
+    // efSearch: candidate pool width at query time — independent of M and efConstruction.
+    // Callers can raise this for higher recall without rebuilding the graph.
+    std::vector<int> search(const std::vector<float>& query, int k, int efSearch = 100);
 
     int getEntryPoint() const;
     int getMaxLevel() const;

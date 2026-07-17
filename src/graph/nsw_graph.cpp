@@ -6,7 +6,7 @@
 #include "../../src/vector_store.h"
 
 NSWGraph::NSWGraph(VectorStore& store, int maxNeighbors, int efConstruction)
-    : store(store), M(maxNeighbors), ef(efConstruction) {}
+    : store(store), M(maxNeighbors), efConstruction(efConstruction) {}
 
 float NSWGraph::distanceToQuery(int id, const std::vector<float>& query) const {
     const Record* record = store.findById(id);
@@ -105,7 +105,7 @@ void NSWGraph::insert(int id)
 
     // Real candidate search: beam search from the entry point using ef,
     // not a single greedy hop-chain.
-    std::vector<int> candidates = searchLayer(newRecord->embedding, entryPoint, ef);
+    std::vector<int> candidates = searchLayer(newRecord->embedding, entryPoint, efConstruction);
 
     // Take the closest M of the candidates found as neighbors to connect.
     std::vector<int> selected = candidates;
@@ -122,12 +122,11 @@ void NSWGraph::insert(int id)
     trimNeighbors(id);
 }
 
-std::vector<int> NSWGraph::search(const std::vector<float>& query, int k)
+std::vector<int> NSWGraph::search(const std::vector<float>& query, int k, int efSearch)
 {
     if (graph.empty()) return {};
 
     // Use the same beam search, with ef sized to at least k (or larger for recall).
-    int efSearch = std::max(ef, k);
     std::vector<int> result = searchLayer(query, entryPoint, efSearch);
 
     if ((int)result.size() > k)

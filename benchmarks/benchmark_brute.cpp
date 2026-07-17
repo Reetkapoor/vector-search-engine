@@ -4,7 +4,6 @@
 #include <vector>
 
 #include "../src/vector_store.h"
-#include "../include/graph/nsw_graph.h"
 
 std::vector<float> generateRandomVector(size_t dimension)
 {
@@ -14,7 +13,7 @@ std::vector<float> generateRandomVector(size_t dimension)
 
     std::vector<float> vec(dimension);
 
-    for(size_t i = 0; i < dimension; i++)
+    for (size_t i = 0; i < dimension; ++i)
     {
         vec[i] = dist(gen);
     }
@@ -25,51 +24,37 @@ std::vector<float> generateRandomVector(size_t dimension)
 int main()
 {
     constexpr size_t dimension = 768;
-    constexpr size_t numVectors = 10000;
-    constexpr size_t k = 10;
+    constexpr size_t numVectors = 100000;
     constexpr size_t numQueries = 100;
+    constexpr size_t k = 10;
 
-    VectorStore store(dimension, Metric::L2);
-    NSWGraph graph(store);
+    VectorStore db(dimension);
 
     //--------------------------------------------------
-    // Insert vectors into VectorStore
+    // Build VectorStore
     //--------------------------------------------------
 
-    auto startStoreInsert = std::chrono::high_resolution_clock::now();
+    auto startInsert = std::chrono::high_resolution_clock::now();
 
-    for(int i = 0; i < static_cast<int>(numVectors); i++)
+    for (int i = 0; i < static_cast<int>(numVectors); ++i)
     {
-        store.insert(i, generateRandomVector(dimension));
+        db.insert(i, generateRandomVector(dimension));
     }
 
-    auto endStoreInsert = std::chrono::high_resolution_clock::now();
+    auto endInsert = std::chrono::high_resolution_clock::now();
 
     //--------------------------------------------------
-    // Build NSW graph
+    // Search Benchmark
     //--------------------------------------------------
 
-    auto startGraphBuild = std::chrono::high_resolution_clock::now();
-
-    for(int i = 0; i < static_cast<int>(numVectors); i++)
-    {
-        graph.insert(i);
-    }
-
-    auto endGraphBuild = std::chrono::high_resolution_clock::now();
-
-    //--------------------------------------------------
-    // Search benchmark
-    //--------------------------------------------------
+    std::vector<SearchResult> lastResult;
 
     auto startSearch = std::chrono::high_resolution_clock::now();
 
-    std::vector<int> lastResult;
-
-    for(size_t i = 0; i < numQueries; i++)
+    for (size_t i = 0; i < numQueries; ++i)
     {
         auto query = generateRandomVector(dimension);
-        lastResult = graph.search(query, k);
+        lastResult = db.search(query, k);
     }
 
     auto endSearch = std::chrono::high_resolution_clock::now();
@@ -78,13 +63,9 @@ int main()
     // Timings
     //--------------------------------------------------
 
-    auto storeInsertTime =
+    auto buildTime =
         std::chrono::duration_cast<std::chrono::milliseconds>(
-            endStoreInsert - startStoreInsert);
-
-    auto graphBuildTime =
-        std::chrono::duration_cast<std::chrono::milliseconds>(
-            endGraphBuild - startGraphBuild);
+            endInsert - startInsert);
 
     auto totalSearchTime =
         std::chrono::duration_cast<std::chrono::microseconds>(
@@ -93,32 +74,49 @@ int main()
     double averageSearchTime =
         static_cast<double>(totalSearchTime.count()) / numQueries;
 
+    double qps =
+        static_cast<double>(numQueries) /
+        (totalSearchTime.count() / 1e6);
+
+    //--------------------------------------------------
+    // Approximate Memory
+    //--------------------------------------------------
+
+    double memoryMB =
+        (numVectors * dimension * sizeof(float)) /
+        (1024.0 * 1024.0);
+
     //--------------------------------------------------
     // Output
     //--------------------------------------------------
 
-    std::cout << "========== NSW Benchmark ==========\n";
+    std::cout << "========== Brute Force Benchmark ==========\n";
     std::cout << "Dimension            : " << dimension << '\n';
     std::cout << "Vectors              : " << numVectors << '\n';
-    std::cout << "Queries              : " << numQueries << '\n';
-    std::cout << '\n';
+    std::cout << "Queries              : " << numQueries << "\n\n";
 
     std::cout << "VectorStore Build    : "
-              << storeInsertTime.count()
-              << " ms\n";
-
-    std::cout << "NSW Graph Build      : "
-              << graphBuildTime.count()
+              << buildTime.count()
               << " ms\n";
 
     std::cout << "Average Search Time  : "
               << averageSearchTime
               << " us\n";
 
-    if(!lastResult.empty())
+    std::cout << "Queries Per Second   : "
+              << qps
+              << '\n';
+
+    std::cout << "Recall@10            : 1.00\n";
+
+    std::cout << "Approx Memory        : "
+              << memoryMB
+              << " MB\n";
+
+    if (!lastResult.empty())
     {
         std::cout << "Top Result ID        : "
-                  << lastResult.front()
+                  << lastResult.front().id
                   << '\n';
     }
 

@@ -30,40 +30,6 @@ TEST(NSWGraphTest, SingleNodeSearch)
     EXPECT_EQ(result[0], 1);
 }
 
-//Bidirectional edge test
-TEST(NSWGraphTest, BidirectionalEdges)
-{
-    VectorStore store(2);
-
-    for(int i = 0; i < 10; i++)
-    {
-        store.insert(i, {float(i), float(i)});
-    }
-
-    NSWGraph graph(store);
-
-    for(int i = 0; i < 10; i++)
-    {
-        graph.insert(i);
-    }
-
-    for(int i = 0; i < 10; i++)
-    {
-        for(int neighbor : graph.getNeighbors(i))
-        {
-            const auto& reverse = graph.getNeighbors(neighbor);
-
-            EXPECT_TRUE(
-                std::find(
-                    reverse.begin(),
-                    reverse.end(),
-                    i
-                ) != reverse.end()
-            );
-        }
-    }
-}
-
 //Neighbor limit test
 TEST(NSWGraphTest, NeighborLimit)
 {

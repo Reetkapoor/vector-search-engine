@@ -164,7 +164,7 @@ Through this project, I gained hands-on experience with:
 ## Build
 
 ```bash
-git clone https://github.com/<username>/vector-search-engine.git
+git clone https://github.com/Reetkapoor/vector-search-engine.git
 
 cd vector-search-engine
 

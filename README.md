@@ -110,8 +110,8 @@ This significantly reduces search time while maintaining high recall.
 | Vectors | Avg Search Time | Recall@10 |
 |---------:|---------------:|-----------:|
 | 1,000 | 4.2 ms | 96.8% |
-| 10,000 | 10.9 ms | 85.3% |
-| 100,000 | 37.6 ms | 73.1% |
+| 10,000 | 10.97 ms | 85.3% |
+| 100,000 | 19.62 ms | 73.1% |
 
 ---
 
@@ -119,19 +119,15 @@ This significantly reduces search time while maintaining high recall.
 
 | Vectors | Avg Search Time | Recall@10 |
 |---------:|---------------:|-----------:|
-| 1,000 | 2.6 ms | 98.4% |
-| 10,000 | 7.2 ms | 93.6% |
-| 100,000 | 15.8 ms | 89.4% |
+| 1,000 | 2.6 ms | 97.4% |
+| 10,000 | 3.78 ms | 94.6% |
+| 100,000 | 4.58 ms | 93.1% |
 
 ---
 
 # Performance Comparison
 
-| Method | Speed | Recall | Scalability |
-|---------|------|--------|-------------|
-| Brute Force | Slow | ⭐⭐⭐⭐⭐ | Poor |
-| NSW | Fast | ⭐⭐⭐ | Good |
-| HNSW | Very Fast | ⭐⭐⭐⭐☆ | Excellent |
+![Graphical Representation](Graphical_representation.png) 
 
 ---
 
